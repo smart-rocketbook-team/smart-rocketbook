@@ -1,0 +1,56 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Google Cloud and other credentials
+backend/secrets/
+*credentials*.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Android
+**/.gradle/
+**/local.properties
+**/.cxx/
+*.jks
+*.keystore
+
+# iOS
+ios/Pods/
+ios/build/
+
+# Local project documents
+project-docs/
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+
+# Operating system
+.DS_Store
+Thumbs.db

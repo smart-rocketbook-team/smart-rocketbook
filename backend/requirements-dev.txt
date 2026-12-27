@@ -1,0 +1,3 @@
+# Everything needed to run the backend, plus test tools.
+-r requirements.txt
+pytest==9.2.0
