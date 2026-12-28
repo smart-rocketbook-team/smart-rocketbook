@@ -8,6 +8,7 @@ This file records the current state of development, so that any team member or C
 
 ## 1. Current Status
 
+- **Repository:** https://github.com/smart-rocketbook-team/smart-rocketbook.git
 - **Last updated:** 2026-12-26
 - **Updated by:** [Name]
 - **Branch and latest commit:** [Branch, commit]

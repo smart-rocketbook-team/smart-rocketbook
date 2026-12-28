@@ -8,6 +8,8 @@ The product should feel like a clean, practical digital notebook, not an app cro
 
 Core principles: simplicity, usability, reliability, offline-first functionality, privacy, and maintainable code.
 
+Team repository: https://github.com/smart-rocketbook-team/smart-rocketbook.git
+
 ## 2. Documentation and Source of Truth
 
 Original project documents are stored locally in `project-docs/`, which is excluded from GitHub. Every team member has the same copy.
