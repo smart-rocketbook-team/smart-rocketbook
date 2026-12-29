@@ -1,5 +1,12 @@
-import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, PageMargin, Radius, Spacing, Typography } from '@/constants/theme';
@@ -24,8 +31,11 @@ const COPY = {
   },
   blocked: {
     title: 'Camera access is off',
+    // Android has several choices, and "Ask every time" would leave the camera blocked.
     message:
-      'To scan notebook pages, turn on the camera for Smart Rocketbook in Settings, then come back here.',
+      Platform.OS === 'android'
+        ? 'To scan notebook pages, open Settings and tap Permissions, then Camera. Choose “Allow only while using the app”, then come back here.'
+        : 'To scan notebook pages, turn on Camera for Smart Rocketbook in Settings, then come back here.',
     action: 'Open settings',
   },
   restricted: {
@@ -36,6 +46,9 @@ const COPY = {
   },
 } as const;
 
+const SETTINGS_FAILED_MESSAGE =
+  'Settings could not be opened. Open your phone’s Settings app and find Smart Rocketbook there.';
+
 export function CameraPermissionNotice({
   reason,
   onRequestPermission,
@@ -43,12 +56,22 @@ export function CameraPermissionNotice({
   const [settingsFailed, setSettingsFailed] = useState(false);
   const { title, message, action } = COPY[reason];
 
+  // The text changes in place, so screen readers need to be told.
+  const announcedReason = useRef(reason);
+  useEffect(() => {
+    if (announcedReason.current !== reason) {
+      announcedReason.current = reason;
+      AccessibilityInfo.announceForAccessibility(`${title}. ${message}`);
+    }
+  }, [reason, title, message]);
+
   const openSettings = async () => {
     setSettingsFailed(false);
     try {
       await Linking.openSettings();
     } catch {
       setSettingsFailed(true);
+      AccessibilityInfo.announceForAccessibility(SETTINGS_FAILED_MESSAGE);
     }
   };
 
@@ -70,10 +93,7 @@ export function CameraPermissionNotice({
       )}
 
       {settingsFailed && (
-        <ThemedText style={styles.message} accessibilityLiveRegion="polite">
-          Settings could not be opened. Open your phone&apos;s Settings app and find Smart
-          Rocketbook there.
-        </ThemedText>
+        <ThemedText style={styles.message}>{SETTINGS_FAILED_MESSAGE}</ThemedText>
       )}
     </ScrollView>
   );
