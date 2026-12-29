@@ -1,7 +1,8 @@
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCameraPermission } from 'react-native-vision-camera';
@@ -20,9 +21,9 @@ const NOTICE_REASON = {
   restricted: 'restricted',
 } as const satisfies Record<string, CameraPermissionNoticeReason>;
 
-// Android stops showing its dialog after a second denial, so opening the screen asks only once
-// per app session. After that, the user decides with the button.
-let hasAskedAutomatically = false;
+// Android stops showing its dialog after a second denial, so the screen asks by itself only the
+// first time it is ever opened. After that, the user decides with the button.
+const HAS_ASKED_KEY = 'scan.hasAskedForCamera';
 
 function closeScan() {
   // There is nothing to go back to when the screen is opened from a link.
@@ -39,20 +40,38 @@ export function ScanScreen() {
   // which covers coming back from Settings.
   const { status, canRequestPermission, requestPermission } = useCameraPermission();
 
+  const isRequesting = useRef(false);
+
   const askForCamera = async () => {
+    // Two overlapping requests can make Android report a permanent denial by mistake.
+    if (isRequesting.current) {
+      return;
+    }
+    isRequesting.current = true;
     try {
       await requestPermission();
     } catch (error) {
       // The notice stays on screen, so the user can try again.
       console.warn('Camera permission request failed', error);
     }
+    isRequesting.current = false;
   };
 
   useEffect(() => {
-    if (canRequestPermission && !hasAskedAutomatically) {
-      hasAskedAutomatically = true;
-      askForCamera();
+    async function askOnFirstVisit() {
+      try {
+        if (!canRequestPermission || (await Storage.getItem(HAS_ASKED_KEY))) {
+          return;
+        }
+        await Storage.setItem(HAS_ASKED_KEY, 'true');
+      } catch (error) {
+        // Without the saved flag we cannot tell if this is the first visit, so leave it to the button.
+        console.warn('Could not read whether the camera was requested before', error);
+        return;
+      }
+      await askForCamera();
     }
+    askOnFirstVisit();
     // Only on opening the screen. Later requests come from the button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -139,6 +158,7 @@ const styles = StyleSheet.create({
   },
   previewArea: {
     flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: PageMargin,
   },
