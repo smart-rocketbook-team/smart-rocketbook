@@ -125,7 +125,7 @@ Add the newest session at the top, in a few lines. Keep the last 10 sessions her
 
 **Responsibility:** Home entry point, Scan screen, camera permission flow, and the navigation they need. The live camera (Person 2) and capture and review (Person 3) are not done.
 
-**Completed (code written, phone test pending)**
+**Completed (tested on a Galaxy A15, Android 16)**
 
 - Temporary "Scan pages" button on Home that opens `/scan`.
 - Scan screen: header with a close button, 3:4 preview frame, and an empty area for the capture controls.
@@ -168,12 +168,12 @@ The dialog opens by itself only once because a second refusal on Android is perm
 
 - Type check and lint pass.
 - An independent agent reviewed the UI and code. Valid findings were fixed, except the web error in section 6.
-- Seen on the Android emulator, in Expo Go with a temporary stand-in for VisionCamera and before the review fixes: Home with the Scan button, Fustat, the system dialog opening by itself, and the explanation after a refusal.
-- Not tested yet: the real VisionCamera permission hook, second refusal, Open settings and returning from it, granted state, closing Scan, Explore, dark mode, large text, screen readers, and iOS.
+- Seen on a Galaxy A15 (Android 16) with the existing development build and the real VisionCamera: the app starts, Fustat loads, and Scan shows the preview area when the camera is allowed, with no white strip at the bottom.
+- Reported as passed by Person 1 after testing on the same phone: closing Scan with X and with Back, Explore, dark mode, first and second refusal, no automatic dialog after a restart, Open settings, and returning from Settings.
+- Not tested: iOS, large text sizes, screen readers, short screens, and opening Scan from a link.
 
 **Remaining**
 
-- Test on a physical Android phone. Check that the app starts normally and that no white strip shows at the bottom of Scan (seen once on the emulator; a fix is in but not confirmed).
 - `components/ui/collapsible.tsx`, the React logo, and the tutorial image are no longer used. The team can delete them.
 
 ### [Date], [Team member]
