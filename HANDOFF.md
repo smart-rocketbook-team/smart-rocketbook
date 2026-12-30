@@ -9,9 +9,9 @@ This file records the current state of development, so that any team member or C
 ## 1. Current Status
 
 - **Repository:** https://github.com/smart-rocketbook-team/smart-rocketbook.git
-- **Last updated:** 2026-12-29
-- **Updated by:** Person 1
-- **Branch and latest commit:** `feature/scan-screen`, not merged into `main` yet
+- **Last updated:** 2026-12-31
+- **Updated by:** Person 2
+- **Branch and latest commit:** `feature/camera-preview`, not merged into `main` yet. `feature/scan-screen` is merged
 - **Current phase:** Development has started with the camera scanning flow.
 
 | Feature or area | Status | Notes |
@@ -20,7 +20,7 @@ This file records the current state of development, so that any team member or C
 | Database schema | Not started | Designed on Sunday of Week 1 |
 | Offline caching | In design | Behavior agreed. Storage limits and cleanup still open |
 | Page marker | Needs validation | One bottom-right marker, ArUco 4x4 ID 49, 20 mm. Not final |
-| Mobile application | Partially implemented | Navigation, theme, and the Scan screen with its permission flow. See section 8 |
+| Mobile application | Partially implemented | Navigation, theme, and the Scan screen with its permission flow and live camera. See section 8 |
 | Backend | Not started | |
 
 Use only these statuses for features: Not started, In design, Partially implemented, Implemented but untested, Verified, Blocked.
@@ -31,7 +31,7 @@ Add a row when work on a screen starts. Record what the team changed from the re
 
 | Screen | Status | Reference folder | Agreed changes, animations, and interactions | Still missing |
 | :-- | :-- | :-- | :-- | :-- |
-| Scan | Partially implemented | `project-docs/screens/camera_scan/` | Dark in both themes. Slides up from the bottom. Left out: notebook name, "Page aligned" and "Checked on page" messages, circular opening animation | Live camera and torch (Person 2). Shutter, captured pages, and Review (Person 3) |
+| Scan | Partially implemented | `project-docs/screens/camera_scan/` | Dark in both themes. Slides up from the bottom. Left out: notebook name, "Page aligned" and "Checked on page" messages, circular opening animation | Pixel 6 test of the live camera and light, and a comparison with the reference (Person 2). Shutter, captured pages, and Review (Person 3) |
 
 ## 2. Active Work
 
@@ -73,6 +73,7 @@ Remove a question once it is answered, and record the answer in section 5.
 
 - Regenerating a task list replaces the old result. What happens to tasks the user already marked as complete?
 - Is one bottom-right marker reliable enough? Early tests on simulated photos suggest it needs the page edges as well, and struggles on a near-white desk.
+- How does Person 3 take a photo with the camera that `CameraPreview` already runs? See the proposal in section 8, December 31.
 - What will the final marker look like?
 - Which generative AI model will we use? App Information names Cloudflare AI as the provider, but the model is not final.
 
@@ -105,11 +106,20 @@ Copy this template for each lesson:
 > - **What worked:**
 > - **Avoid:**
 
-> **The development build does not run on the emulator** (Unresolved)
-> - **Problem and cause:** The app crashes at launch with `couldn't find DSO to load: libreactnative.so`. The existing debug APK contains only `arm64-v8a` code, and the emulator is `x86_64`.
+> **The development build does not run on the emulator** (Resolved)
+> - **Problem and cause:** The app crashed at launch with `couldn't find DSO to load: libreactnative.so`. That debug APK contained only `arm64-v8a` code, and the emulator is `x86_64`.
 > - **What was tried:** Installing it with `--abi arm64-v8a`. It still crashed.
-> - **What worked:** Nothing yet. Test on a physical phone, or build for `x86_64`.
-> - **Avoid:** Treating this crash as a bug in the app code.
+> - **What worked:** Building for the emulator itself with `npx expo run:android --device` and choosing the emulator. The APK then contains `x86_64` code.
+> - **Avoid:** Installing an APK that was built for a phone on the emulator.
+
+> **A light problem looks like a broken camera** (Resolved)
+> - **Problem and cause:** VisionCamera's `torchMode` prop reports its failures through the same `onError` as real camera failures.
+> - **What worked:** Calling `controller.setTorchMode()` and handling its error separately.
+> - **Avoid:** Using the `torchMode` prop together with an `onError` that replaces the preview with an error message.
+
+> **Android does not fully stop the camera in the background** (Resolved)
+> - **Problem and cause:** Read in the VisionCamera 5.2.5 source: while `isActive` stays true, going to the background only pauses the session.
+> - **What worked:** Setting `isActive` to false from `AppState`. `CameraPreview` does this itself.
 
 > **TypeScript rejects a new route such as `"/scan"`** (Resolved)
 > - **Problem and cause:** Expo generates the list of routes locally, and Git ignores it.
@@ -120,6 +130,69 @@ Copy this template for each lesson:
 ## 8. Session History
 
 Add the newest session at the top, in a few lines. Keep the last 10 sessions here. Git history keeps the older ones.
+
+### December 31, 2026 — Camera Setup — Person 2
+
+**Responsibility:** Live camera preview, its lifecycle, tap-to-focus, and the light. Taking photos and Review (Person 3) are not done.
+
+**Completed (tested on the Android emulator only)**
+
+- Live back camera in the Scan frame, with starting, failed, no back camera, and paused messages.
+- The camera stops when Scan is not in view or the app is in the background, and starts again on return.
+- Tap-to-focus with a short ring, and a light button in the header.
+
+**Files** (in `mobile/src/features/scanning/`)
+
+- Created: `hooks/use-is-app-in-background.ts`, `hooks/use-back-camera.ts`, `components/torch-button.tsx`.
+- Modified: `components/camera-preview.tsx` (was a placeholder), `screens/scan-screen.tsx` (Person 1's file: light button and light state only).
+- No package or native configuration changes.
+
+**`CameraPreview` props**
+
+| Prop | Meaning |
+| :-- | :-- |
+| `isActive` | Whether the camera should run. The background is handled inside the component |
+| `isTorchOn` (optional) | Whether the light should be on |
+| `onTorchAvailableChange` (optional) | True only while the camera runs and the phone has a light |
+| `onTorchError` (optional) | The light could not be switched |
+
+**Behavior**
+
+- After a failure, "Try again" starts a new camera session. Leaving and returning does the same.
+- Focus uses VisionCamera's `focusTo`. Phones that support neither focus nor exposure points ignore taps.
+- The light button is hidden when there is no light. The light goes off with the camera and stays off on return.
+- `implementationMode="compatible"` is needed so that Android respects the rounded corners of the frame.
+
+**For Person 1**
+
+- Please review the small change in `scan-screen.tsx`. The permission flow, navigation, and layout did not change.
+- On Home, the status bar icons are white on the light background and almost invisible.
+
+**For Person 3 (proposal, not agreed yet)**
+
+- Create VisionCamera's output with `usePhotoOutput()` in the capture code, and pass it to `CameraPreview` as an optional `photoOutput?: CameraPhotoOutput` prop, which `<Camera>` receives in `outputs`. Preview and photos then share one camera.
+- This prop does not exist yet. Agree on it, on the photo result type, and on error handling first. Do not add a second `<Camera>`.
+
+**Emulator**
+
+- `Medium_Phone` profile, API 37, `x86_64`, 2 GB RAM, front and back camera set to `webcam0` (the laptop webcam).
+- In `mobile/`: `npx expo run:android --device` to build, then `npx expo start` and `a` on later days.
+- This camera supports autofocus with one focus point, and has no light.
+- Its picture has black bars at the top and bottom. They appear to come from the emulated webcam. Check on a phone.
+- The developer menu's gear covers the light button's place in development builds.
+
+**Verification**
+
+- Type check and lint pass.
+- Passed on the emulator: start, stop on leaving, stop in the background, return, three quick open and close cycles, tap position sent to the camera, camera blocked while running, "Try again", and recovery after leaving and returning.
+- Not tested: the light, the "No back camera found" and "Camera paused" messages, the latest wording of the error message on screen, screen readers, large text, and iOS.
+- Not compared with `project-docs/screens/camera_scan/`, because `project-docs` was missing on this laptop.
+
+**Remaining: test on the Pixel 6**
+
+- Light on and off, and off after leaving Scan or the app.
+- Real autofocus on a notebook page, preview proportions and sharpness, and start time.
+- Another app or a call taking the camera.
 
 ### December 29, 2026 — Tuesday Camera Setup — Person 1
 
