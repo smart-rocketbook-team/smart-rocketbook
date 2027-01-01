@@ -3,18 +3,30 @@ import { StatusBar } from 'expo-status-bar';
 import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCameraPermission } from 'react-native-vision-camera';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, PageMargin, Radius, Spacing, Typography } from '@/constants/theme';
+import { Colors, Motion, PageMargin, Radius, Spacing, Typography } from '@/constants/theme';
 import {
   CameraPermissionNotice,
   type CameraPermissionNoticeReason,
 } from '@/features/scanning/components/camera-permission-notice';
 import { CameraPreview } from '@/features/scanning/components/camera-preview';
+import {
+  CapturedPhoto,
+  CapturedPhotoActions,
+} from '@/features/scanning/components/captured-photo-review';
+import { ShutterButton } from '@/features/scanning/components/shutter-button';
 import { TorchButton } from '@/features/scanning/components/torch-button';
+import { usePhotoCapture } from '@/features/scanning/hooks/use-photo-capture';
 
 const NOTICE_REASON = {
   'not-determined': 'requestable',
@@ -52,6 +64,38 @@ export function ScanScreen() {
     }
   }, []);
   const handleTorchError = useCallback(() => setIsTorchOn(false), []);
+
+  // The shutter works only while the live picture is showing.
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const photoCapture = usePhotoCapture();
+  const { photoUri } = photoCapture;
+  const isReviewing = photoUri !== null;
+  // Stored by URI, so a new photo starts without the error of the previous one.
+  const [unshownPhotoUri, setUnshownPhotoUri] = useState<string | null>(null);
+  const hasPhotoFailedToShow = isReviewing && unshownPhotoUri === photoUri;
+
+  useEffect(() => {
+    if (photoUri) {
+      AccessibilityInfo.announceForAccessibility('Photo taken. Retake it or continue.');
+    }
+  }, [photoUri]);
+
+  // A short white flash confirms the tap. With reduced motion, Reanimated skips it by default.
+  const flashOpacity = useSharedValue(0);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flashOpacity.get() }));
+
+  const takePhoto = () => {
+    flashOpacity.set(
+      withSequence(
+        withTiming(0.85, { duration: 0 }),
+        withTiming(0, { duration: Motion.surfaceEnter }),
+      ),
+    );
+    photoCapture.capture();
+  };
+
+  // Nothing is saved permanently yet. The temporary photo is deleted when Scan closes.
+  const continueToHome = () => router.dismissTo('/');
 
   const isRequesting = useRef(false);
 
@@ -120,16 +164,70 @@ export function ScanScreen() {
         <>
           <View style={styles.previewArea}>
             <View style={styles.previewFrame}>
+              {/* Stays mounted during review, but paused, so Retake resumes it quickly. */}
               <CameraPreview
-                isActive={isFocused}
+                isActive={isFocused && !isReviewing}
                 isTorchOn={isTorchOn}
                 onTorchAvailableChange={handleTorchAvailableChange}
                 onTorchError={handleTorchError}
+                photoOutput={photoCapture.photoOutput}
+                onReadyChange={setIsCameraReady}
+              />
+              {isReviewing && (
+                <View style={StyleSheet.absoluteFill}>
+                  <CapturedPhoto
+                    uri={photoUri}
+                    hasFailed={hasPhotoFailedToShow}
+                    onError={() => setUnshownPhotoUri(photoUri)}
+                  />
+                </View>
+              )}
+              <Animated.View
+                pointerEvents="none"
+                importantForAccessibility="no-hide-descendants"
+                style={[styles.flash, flashStyle]}
               />
             </View>
           </View>
-          {/* Reserved for the shutter and capture controls (Person 3). */}
-          <View style={styles.controls} />
+
+          <View style={styles.controls}>
+            {isReviewing ? (
+              <View style={styles.reviewActions}>
+                <CapturedPhotoActions
+                  onRetake={photoCapture.retake}
+                  onContinue={continueToHome}
+                  isContinueDisabled={hasPhotoFailedToShow}
+                />
+              </View>
+            ) : (
+              <>
+                {photoCapture.hasCaptureFailed && (
+                  <ThemedText
+                    accessibilityRole="alert"
+                    accessibilityLiveRegion="polite"
+                    style={styles.captureError}>
+                    {photoCapture.hasPreviousPhoto
+                      ? 'The photo could not be taken. Your previous photo is kept.'
+                      : 'The photo could not be taken. Try again.'}
+                  </ThemedText>
+                )}
+                <ShutterButton
+                  onPress={takePhoto}
+                  isDisabled={!isCameraReady}
+                  isCapturing={photoCapture.isCapturing}
+                />
+                {photoCapture.hasPreviousPhoto && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={photoCapture.isCapturing}
+                    onPress={photoCapture.restorePreviousPhoto}
+                    style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
+                    <ThemedText style={styles.textButtonLabel}>Back to previous photo</ThemedText>
+                  </Pressable>
+                )}
+              </>
+            )}
+          </View>
         </>
       ) : (
         <CameraPermissionNotice
@@ -195,7 +293,32 @@ const styles = StyleSheet.create({
   },
   controls: {
     minHeight: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.three,
     paddingHorizontal: PageMargin,
     paddingVertical: Spacing.four,
+  },
+  reviewActions: {
+    alignSelf: 'stretch',
+  },
+  flash: {
+    ...StyleSheet.absoluteFill,
+    opacity: 0,
+    backgroundColor: Colors.light.background,
+  },
+  captureError: {
+    color: Colors.dark.text,
+    textAlign: 'center',
+  },
+  textButton: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.four,
+  },
+  textButtonLabel: {
+    ...Typography.labelLarge,
+    color: Colors.light.roseSurface,
+    textAlign: 'center',
   },
 });

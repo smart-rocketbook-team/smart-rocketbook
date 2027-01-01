@@ -9,9 +9,9 @@ This file records the current state of development, so that any team member or C
 ## 1. Current Status
 
 - **Repository:** https://github.com/smart-rocketbook-team/smart-rocketbook.git
-- **Last updated:** 2026-12-31
-- **Updated by:** Person 2
-- **Branch and latest commit:** `feature/camera-preview`, not merged into `main` yet. `feature/scan-screen` is merged
+- **Last updated:** 2027-01-01
+- **Updated by:** Person 1
+- **Branch and latest commit:** The combined camera setup (Persons 1, 2, and 3) was reviewed on `feature/scan-screen` at `84930a8`. Not merged into `main` yet
 - **Current phase:** Development has started with the camera scanning flow.
 
 | Feature or area | Status | Notes |
@@ -20,7 +20,7 @@ This file records the current state of development, so that any team member or C
 | Database schema | Not started | Designed on Sunday of Week 1 |
 | Offline caching | In design | Behavior agreed. Storage limits and cleanup still open |
 | Page marker | Needs validation | One bottom-right marker, ArUco 4x4 ID 49, 20 mm. Not final |
-| Mobile application | Partially implemented | Navigation, theme, and the Scan screen with its permission flow and live camera. See section 8 |
+| Mobile application | Partially implemented | Navigation, theme, and the Scan screen with its permission flow, live camera, shutter, and single-photo review. Camera setup reviewed and tested on the emulator and a Samsung phone. Two fixes remain (section 6). See section 8 |
 | Backend | Not started | |
 
 Use only these statuses for features: Not started, In design, Partially implemented, Implemented but untested, Verified, Blocked.
@@ -31,7 +31,8 @@ Add a row when work on a screen starts. Record what the team changed from the re
 
 | Screen | Status | Reference folder | Agreed changes, animations, and interactions | Still missing |
 | :-- | :-- | :-- | :-- | :-- |
-| Scan | Partially implemented | `project-docs/screens/camera_scan/` | Dark in both themes. Slides up from the bottom. Left out: notebook name, "Page aligned" and "Checked on page" messages, circular opening animation | Pixel 6 test of the live camera and light, and a comparison with the reference (Person 2). Shutter, captured pages, and Review (Person 3) |
+| Scan | Partially implemented | `project-docs/screens/camera_scan/` | Dark in both themes. Slides up from the bottom. Shutter as in the reference (rose ring, wine center) with a 240 ms white flash on tap, skipped with reduced motion. One photo is reviewed inside Scan, with Retake and Continue. Left out: notebook name, "Page aligned" and "Checked on page" messages, circular opening animation, page stack and counter, Review button | Fixes for the icon size and the leftover photo (section 6). Phone tests of the light, tap-to-focus, and the sharpness of a real page. Several pages per scan |
+| Review (several pages) | Not started | `project-docs/screens/scan_review/` | Today only the photo, Retake, and Continue are used, inside Scan | Rotate, Reorder, Delete, page thumbnails, title, notebook, Save |
 
 ## 2. Active Work
 
@@ -55,17 +56,22 @@ Each team member edits only their own block. This avoids Git merge conflicts.
 
 ### [Team member 3]
 
-- **Task:**
-- **Done so far:**
-- **Remaining:**
-- **Files involved:**
-- **Depends on or blocked by:**
+- **Task:** Photo capture, captured-photo review, Retake, Continue, and temporary JPEG cleanup.
+- **Done so far:** All implemented on `feature/photo-capture`. Type check and lint only. See section 8, December 31.
+- **Remaining:** Test on the emulator and the Pixel 6. Person 1 and Person 2 review the changes to their files.
+- **Files involved:** `mobile/src/features/scanning/` (services, hooks, components, screens).
+- **Depends on or blocked by:** The Android emulator is not set up on Person 3's laptop (no `adb`, no emulator profile).
 
 ## 3. Next Steps
 
 1. Design the database schema from App Information and the decisions in `CLAUDE.md`, and review it as a team.
 2. Define how offline caching works in practice, including storage limits and cleanup.
 3. Test the single bottom-right marker on printed pages with real phones.
+4. Investigate and fix the close and light icon size at the maximum Android font size (section 6).
+5. Investigate the cleanup of temporary photos after an interrupted capture (section 6).
+6. Verify both fixes after implementation, on the emulator and the Samsung phone.
+7. Decide what closing the photo review with X should do (section 4).
+8. Finish the camera checks that were not run (section 8, January 1, "Not tested").
 
 ## 4. Open Questions
 
@@ -73,9 +79,9 @@ Remove a question once it is answered, and record the answer in section 5.
 
 - Regenerating a task list replaces the old result. What happens to tasks the user already marked as complete?
 - Is one bottom-right marker reliable enough? Early tests on simulated photos suggest it needs the page edges as well, and struggles on a near-white desk.
-- How does Person 3 take a photo with the camera that `CameraPreview` already runs? See the proposal in section 8, December 31.
 - What will the final marker look like?
 - Which generative AI model will we use? App Information names Cloudflare AI as the provider, but the model is not final.
+- Should closing the photo review with X ask for confirmation? Today it deletes the temporary photo without asking. This needs a product decision, because captured pages should not be discarded silently (Final Decisions, "Safe Exit from a Scanning Session").
 
 ## 5. Decisions Made During Development
 
@@ -85,6 +91,9 @@ Record only decisions made after 2026-12-26. Earlier ones are in `CLAUDE.md`. Ne
 | :-- | :-- | :-- | :-- |
 | 2026-12-29 | Route files stay in `app/`, screens live in `features/`, and full-screen pages open above `app/(tabs)/` | Confirmed by Person 1 | Scan needs the full screen without the tab bar |
 | 2026-12-29 | Only the mobile app is supported, not the web version | Confirmed by Person 1 | VisionCamera does not run on web. Tell the team |
+| 2027-01-01 | Photos are taken with the camera `CameraPreview` already runs: the capture code passes `photoOutput` to it, and `CameraPreview` reports `onReadyChange` | Proposed by Person 2, implemented by Person 3. Person 2 to review | One camera only. The shutter is enabled only while the live picture shows |
+| 2027-01-01 | One photo is reviewed inside Scan, not on a separate screen. Retake keeps the previous photo until a new one is saved. Continue goes to Home | Confirmed by Person 3 | No navigation change for now. The `scan_review` screen comes with multi-page scanning |
+| 2027-01-01 | Temporary photos live in `cache/scan-capture/` and are deleted when Scan opens and closes | Confirmed by Person 3 | Nothing piles up. Later processing must take the photo out of this folder before Scan closes |
 
 ## 6. Known Bugs
 
@@ -93,6 +102,8 @@ Remove a bug only after the fix is verified. If it taught something useful, add 
 | Bug | Steps to reproduce | Expected and actual behavior | Relevant files | Priority |
 | :-- | :-- | :-- | :-- | :-- |
 | Web version shows an error, even on Home | Run `npm run web` | Expected Home. VisionCamera has no web support, and Expo Router loads every route at startup | `mobile/src/features/scanning/screens/scan-screen.tsx` | None. Web is not supported |
+| Close icon is wrong at large font sizes | Set the Android font size to the maximum (200% on the emulator) and open Scan | Expected a full X. The icon is cut off. Confirmed on the emulator and the Samsung phone. `expo-symbols` draws the icon as text that grows with the font size, inside a fixed 20-point box. The light icon is built the same way, so it is probably affected, but this was not seen | `mobile/src/features/scanning/screens/scan-screen.tsx`, `mobile/src/features/scanning/components/torch-button.tsx` | Medium |
+| A photo stays in the cache after an interrupted capture | Tap the shutter and leave the app at once | Expected no leftover file. On the emulator, a `VisionCamera_*.jpg` stayed in `cache/` and reopening Scan did not remove it, because the cleanup covers only `cache/scan-capture/`. Inconclusive on the Samsung phone: the capture was too fast to interrupt | `mobile/src/features/scanning/services/temporary-photo.ts` | Low |
 
 ## 7. Lessons Learned
 
@@ -121,6 +132,11 @@ Copy this template for each lesson:
 > - **Problem and cause:** Read in the VisionCamera 5.2.5 source: while `isActive` stays true, going to the background only pauses the session.
 > - **What worked:** Setting `isActive` to false from `AppState`. `CameraPreview` does this itself.
 
+> **The lint rejects `sharedValue.value = ...`** (Resolved)
+> - **Problem and cause:** The React Compiler rule `react-hooks/immutability` treats a Reanimated shared value as a value React must not change.
+> - **What worked:** Reanimated 4's `sharedValue.set(...)` and `sharedValue.get()`.
+> - **Avoid:** Turning the rule off for that line.
+
 > **TypeScript rejects a new route such as `"/scan"`** (Resolved)
 > - **Problem and cause:** Expo generates the list of routes locally, and Git ignores it.
 > - **What was tried:** Running the type check again.
@@ -130,6 +146,134 @@ Copy this template for each lesson:
 ## 8. Session History
 
 Add the newest session at the top, in a few lines. Keep the last 10 sessions here. Git history keeps the older ones.
+
+### January 1, 2027 — Camera Setup Review and Testing — Person 1
+
+**Result:** Working, with two fixes remaining (section 6). No source code was changed.
+
+**Implementation review**
+
+- Person 2's `CameraPreview` and Person 3's capture and review are integrated in the same branch.
+- The preview and the photos share one camera through `photoOutput`, and this works correctly.
+- Permissions, preview, capture, Retake, and Continue work.
+- Type check and lint pass.
+
+**Android emulator** (`Pixel_6` profile, Android 14, `x86_64`, development build)
+
+| Scenario | Result |
+| :-- | :-- |
+| First request, allow, first refusal, permanent refusal, Open settings and return | Passed |
+| Back camera, loading state, live preview | Passed |
+| Camera blocked at start or while running, then "Try again" | Passed |
+| Capture, second capture replacing the first, 8 fast taps giving one photo | Passed |
+| Continue: returns to Home, photo deleted, camera off | Passed |
+| Leaving with X or Back, returning, background, screen lock | Passed. The camera stops and starts again |
+| Closing Scan during a capture | Passed. The late photo is deleted |
+| 360 x 640 screen | Passed |
+| Retake | Works, but the shutter moved up 56 points and "Back to previous photo" took its place, so a tap on the old position restored the old photo |
+| Close icon at 200% font size | Failed. The icon is cut off |
+| Leaving the app during a capture | Failed. The error message is correct, but a photo stayed in the cache |
+| Camera closing speed | Slow: 1.5 to 6 seconds after tapping X |
+| Shutter delay after Retake | Inconclusive. It sometimes looked disabled after the picture returned, and one early tap was ignored |
+| Opening Scan with the `mobile://scan` link | Worked once the app had loaded. A navigation error appeared around an app launch and a screen size change |
+
+**Samsung phone** (physical device, tested by hand)
+
+| Scenario | Result |
+| :-- | :-- |
+| Shutter position after Retake | Passed. No movement |
+| Camera preview stability | Passed |
+| New capture after Retake | Passed |
+| Previous photo does not reappear unexpectedly | Passed |
+| Close icon at the maximum font size | Failed. The icon is drawn incorrectly |
+| Temporary photo cleanup after an interruption | Inconclusive. The capture was too fast to interrupt by hand |
+| Camera closing speed | Passed. Fast |
+| Shutter response | Passed. No ignored taps or delays |
+| Scan navigation after an app restart and repeated navigation | Passed |
+
+**Conclusions**
+
+- The shutter movement after Retake is an emulator observation, not a confirmed bug on a physical device.
+- Based on the Samsung tests, closing speed, shutter response, and navigation need no confirmed fixes.
+
+**Not tested:** the light, tap-to-focus, a device without a back camera, the restricted permission state (Android never reports it), screen readers, reduced motion, iOS, and the sharpness of a real notebook page.
+
+### December 31, 2026 — Camera Setup — Person 3
+
+Written on 2027-01-01.
+
+**Responsibility:** Shutter and capture, review of the captured photo, Retake, Continue, and temporary JPEG cleanup. Notebooks, processing, OCR, and permanent storage are not part of this task.
+
+**Completed (implemented but untested on a device)**
+
+- Shutter in the Scan controls. It is disabled until the live picture shows, and stays disabled while the camera starts, fails, or is paused.
+- One capture at a time: a spinner shows in the shutter and extra taps are ignored.
+- A short white flash on tap, skipped with reduced motion.
+- The photo appears in the Scan frame with Retake and Continue. The camera is paused meanwhile, not removed.
+- Capture errors show a message. After Retake, "Back to previous photo" brings the last photo back.
+
+**Files** (in `mobile/src/features/scanning/`)
+
+- Created: `services/temporary-photo.ts`, `hooks/use-photo-capture.ts`, `components/shutter-button.tsx`, `components/captured-photo-review.tsx`.
+- Modified: `components/camera-preview.tsx` (Person 2's file: two optional props only) and `screens/scan-screen.tsx` (Person 1's file: the controls area, the photo over the frame, and the flash).
+- No package or native configuration changes.
+
+**Capture interface**
+
+| Part | Detail |
+| :-- | :-- |
+| Photo output | `usePhotoCapture()` calls VisionCamera's `usePhotoOutput({ containerFormat: 'jpeg' })`. The target is VisionCamera's default 4:3 resolution, with balanced quality |
+| `CameraPreview` `photoOutput` (optional) | Passed to `<Camera outputs>`, so photos and the preview share one camera |
+| `CameraPreview` `onReadyChange` (optional) | True only while the live picture shows. False while starting, paused, stopped, in the background, or after a failure |
+| Capture | `photoOutput.capturePhotoToFile({ flashMode: 'off' }, {})`. It returns a plain path, which is turned into a `file://` URI |
+| Result | A `file://` URI string for the JPEG in our folder |
+| Errors | Logged, and the screen shows "The photo could not be taken". The previous photo is never lost |
+
+**Temporary JPEG files**
+
+- VisionCamera writes the JPEG to its own folder. `saveTemporaryPhoto` moves it to `cache/scan-capture/capture-<time>.jpg`, with the new Expo FileSystem 58 `File`, `Directory`, and `Paths` API.
+- The folder is emptied when Scan opens, which clears leftovers after a crash, and when Scan closes, including after Continue.
+- Retake keeps the old photo. It is deleted only when a new photo is saved, or when Scan closes.
+- A failed move deletes the camera's copy. A failed delete is only logged, because the folder is emptied again later.
+- A photo that finishes after Scan has closed is deleted at once.
+
+**Retake and Continue**
+
+- Retake shows the live camera again. If the new capture fails, the old photo is kept and "Back to previous photo" shows it.
+- Continue goes to Home with `router.dismissTo('/')`. Nothing is saved. Later processing must take over the photo before Scan closes, or it will be deleted.
+- If the photo cannot be displayed, the frame says so and Continue is disabled.
+
+**For Person 1**
+
+- Please review `scan-screen.tsx`. The permission flow, header, torch, and layout did not change. Only the `controls` area and the inside of the frame did.
+
+**For Person 2**
+
+- Please review the two props in `camera-preview.tsx`. `torchProps` is now called `cameraProps`, because it carries the capture props too. Nothing else changed.
+
+**Emulator**
+
+- Not set up on Person 3's laptop. The Android SDK has no `platform-tools`, so no `adb`. There is no emulator profile, the API 37 system image folder is empty, and there is no `mobile/android` folder yet.
+- To set up: in Android Studio, install Platform-Tools, then create the same profile as Person 2 (`Medium_Phone`, API 37, `x86_64`, back camera `webcam0`). Then in `mobile/`: `npx expo run:android --device`, and choose the emulator.
+
+**Verification**
+
+- Lint passes for `features/scanning`.
+- The type check shows only two old errors about CSS type declarations (`animated-icon.web.tsx`, `theme.ts`). `mobile/expo-env.d.ts` is missing on this laptop. It is generated locally and ignored by Git. Starting the dev server should create it.
+- Checked in the library source: `dismissTo` behavior, reduced motion skipping the flash, and VisionCamera comparing outputs by content.
+- **Not tested on any device or emulator:** shutter, review, Retake cleanup, a new photo after Retake, Continue, repeated taps, capture errors, screen readers, large text, and iOS.
+
+**Still to test (emulator first, then the Pixel 6)**
+
+1. The shutter is disabled while "Starting camera" shows, and enabled once the picture shows.
+2. A tap shows the flash and spinner, then the photo appears the right way up.
+3. Several fast taps produce one photo only.
+4. Retake shows the camera, and a new photo replaces the old one. Check `cache/scan-capture/` with `adb shell run-as com.smartrocketbook.app ls cache/scan-capture`: only one file.
+5. "Back to previous photo" after Retake.
+6. Continue returns to Home, and the folder is empty.
+7. Closing Scan with X and with Back empties the folder.
+8. Capture error: hard to cause on purpose. Try sending the app to the background during a capture.
+9. Pixel 6 only: photo orientation and sharpness of a real notebook page, capture time, and the flash and torch together.
 
 ### December 31, 2026 — Camera Setup — Person 2
 
