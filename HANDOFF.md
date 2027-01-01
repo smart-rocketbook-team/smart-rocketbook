@@ -10,8 +10,8 @@ This file records the current state of development, so that any team member or C
 
 - **Repository:** https://github.com/smart-rocketbook-team/smart-rocketbook.git
 - **Last updated:** 2027-01-01
-- **Updated by:** Person 3
-- **Branch and latest commit:** `feature/photo-capture`, not merged into `main` yet. `feature/scan-screen` and `feature/camera-preview` are merged
+- **Updated by:** Person 1
+- **Branch and latest commit:** The combined camera setup (Persons 1, 2, and 3) was reviewed on `feature/scan-screen` at `84930a8`. Not merged into `main` yet
 - **Current phase:** Development has started with the camera scanning flow.
 
 | Feature or area | Status | Notes |
@@ -20,7 +20,7 @@ This file records the current state of development, so that any team member or C
 | Database schema | Not started | Designed on Sunday of Week 1 |
 | Offline caching | In design | Behavior agreed. Storage limits and cleanup still open |
 | Page marker | Needs validation | One bottom-right marker, ArUco 4x4 ID 49, 20 mm. Not final |
-| Mobile application | Partially implemented | Navigation, theme, and the Scan screen with its permission flow, live camera, shutter, and single-photo review. See section 8 |
+| Mobile application | Partially implemented | Navigation, theme, and the Scan screen with its permission flow, live camera, shutter, and single-photo review. Camera setup reviewed and tested on the emulator and a Samsung phone. Two fixes remain (section 6). See section 8 |
 | Backend | Not started | |
 
 Use only these statuses for features: Not started, In design, Partially implemented, Implemented but untested, Verified, Blocked.
@@ -31,7 +31,7 @@ Add a row when work on a screen starts. Record what the team changed from the re
 
 | Screen | Status | Reference folder | Agreed changes, animations, and interactions | Still missing |
 | :-- | :-- | :-- | :-- | :-- |
-| Scan | Partially implemented | `project-docs/screens/camera_scan/` | Dark in both themes. Slides up from the bottom. Shutter as in the reference (rose ring, wine center) with a 240 ms white flash on tap, skipped with reduced motion. One photo is reviewed inside Scan, with Retake and Continue. Left out: notebook name, "Page aligned" and "Checked on page" messages, circular opening animation, page stack and counter, Review button | Pixel 6 test of the live camera and light, and a comparison with the reference (Person 2). Emulator and Pixel 6 tests of capture and review (Person 3). Several pages per scan |
+| Scan | Partially implemented | `project-docs/screens/camera_scan/` | Dark in both themes. Slides up from the bottom. Shutter as in the reference (rose ring, wine center) with a 240 ms white flash on tap, skipped with reduced motion. One photo is reviewed inside Scan, with Retake and Continue. Left out: notebook name, "Page aligned" and "Checked on page" messages, circular opening animation, page stack and counter, Review button | Fixes for the icon size and the leftover photo (section 6). Phone tests of the light, tap-to-focus, and the sharpness of a real page. Several pages per scan |
 | Review (several pages) | Not started | `project-docs/screens/scan_review/` | Today only the photo, Retake, and Continue are used, inside Scan | Rotate, Reorder, Delete, page thumbnails, title, notebook, Save |
 
 ## 2. Active Work
@@ -67,7 +67,11 @@ Each team member edits only their own block. This avoids Git merge conflicts.
 1. Design the database schema from App Information and the decisions in `CLAUDE.md`, and review it as a team.
 2. Define how offline caching works in practice, including storage limits and cleanup.
 3. Test the single bottom-right marker on printed pages with real phones.
-4. Test photo capture and review on the emulator and the Pixel 6 (list in section 8, December 31, Person 3).
+4. Investigate and fix the close and light icon size at the maximum Android font size (section 6).
+5. Investigate the cleanup of temporary photos after an interrupted capture (section 6).
+6. Verify both fixes after implementation, on the emulator and the Samsung phone.
+7. Decide what closing the photo review with X should do (section 4).
+8. Finish the camera checks that were not run (section 8, January 1, "Not tested").
 
 ## 4. Open Questions
 
@@ -77,6 +81,7 @@ Remove a question once it is answered, and record the answer in section 5.
 - Is one bottom-right marker reliable enough? Early tests on simulated photos suggest it needs the page edges as well, and struggles on a near-white desk.
 - What will the final marker look like?
 - Which generative AI model will we use? App Information names Cloudflare AI as the provider, but the model is not final.
+- Should closing the photo review with X ask for confirmation? Today it deletes the temporary photo without asking. This needs a product decision, because captured pages should not be discarded silently (Final Decisions, "Safe Exit from a Scanning Session").
 
 ## 5. Decisions Made During Development
 
@@ -97,6 +102,8 @@ Remove a bug only after the fix is verified. If it taught something useful, add 
 | Bug | Steps to reproduce | Expected and actual behavior | Relevant files | Priority |
 | :-- | :-- | :-- | :-- | :-- |
 | Web version shows an error, even on Home | Run `npm run web` | Expected Home. VisionCamera has no web support, and Expo Router loads every route at startup | `mobile/src/features/scanning/screens/scan-screen.tsx` | None. Web is not supported |
+| Close icon is wrong at large font sizes | Set the Android font size to the maximum (200% on the emulator) and open Scan | Expected a full X. The icon is cut off. Confirmed on the emulator and the Samsung phone. `expo-symbols` draws the icon as text that grows with the font size, inside a fixed 20-point box. The light icon is built the same way, so it is probably affected, but this was not seen | `mobile/src/features/scanning/screens/scan-screen.tsx`, `mobile/src/features/scanning/components/torch-button.tsx` | Medium |
+| A photo stays in the cache after an interrupted capture | Tap the shutter and leave the app at once | Expected no leftover file. On the emulator, a `VisionCamera_*.jpg` stayed in `cache/` and reopening Scan did not remove it, because the cleanup covers only `cache/scan-capture/`. Inconclusive on the Samsung phone: the capture was too fast to interrupt | `mobile/src/features/scanning/services/temporary-photo.ts` | Low |
 
 ## 7. Lessons Learned
 
@@ -139,6 +146,57 @@ Copy this template for each lesson:
 ## 8. Session History
 
 Add the newest session at the top, in a few lines. Keep the last 10 sessions here. Git history keeps the older ones.
+
+### January 1, 2027 — Camera Setup Review and Testing — Person 1
+
+**Result:** Working, with two fixes remaining (section 6). No source code was changed.
+
+**Implementation review**
+
+- Person 2's `CameraPreview` and Person 3's capture and review are integrated in the same branch.
+- The preview and the photos share one camera through `photoOutput`, and this works correctly.
+- Permissions, preview, capture, Retake, and Continue work.
+- Type check and lint pass.
+
+**Android emulator** (`Pixel_6` profile, Android 14, `x86_64`, development build)
+
+| Scenario | Result |
+| :-- | :-- |
+| First request, allow, first refusal, permanent refusal, Open settings and return | Passed |
+| Back camera, loading state, live preview | Passed |
+| Camera blocked at start or while running, then "Try again" | Passed |
+| Capture, second capture replacing the first, 8 fast taps giving one photo | Passed |
+| Continue: returns to Home, photo deleted, camera off | Passed |
+| Leaving with X or Back, returning, background, screen lock | Passed. The camera stops and starts again |
+| Closing Scan during a capture | Passed. The late photo is deleted |
+| 360 x 640 screen | Passed |
+| Retake | Works, but the shutter moved up 56 points and "Back to previous photo" took its place, so a tap on the old position restored the old photo |
+| Close icon at 200% font size | Failed. The icon is cut off |
+| Leaving the app during a capture | Failed. The error message is correct, but a photo stayed in the cache |
+| Camera closing speed | Slow: 1.5 to 6 seconds after tapping X |
+| Shutter delay after Retake | Inconclusive. It sometimes looked disabled after the picture returned, and one early tap was ignored |
+| Opening Scan with the `mobile://scan` link | Worked once the app had loaded. A navigation error appeared around an app launch and a screen size change |
+
+**Samsung phone** (physical device, tested by hand)
+
+| Scenario | Result |
+| :-- | :-- |
+| Shutter position after Retake | Passed. No movement |
+| Camera preview stability | Passed |
+| New capture after Retake | Passed |
+| Previous photo does not reappear unexpectedly | Passed |
+| Close icon at the maximum font size | Failed. The icon is drawn incorrectly |
+| Temporary photo cleanup after an interruption | Inconclusive. The capture was too fast to interrupt by hand |
+| Camera closing speed | Passed. Fast |
+| Shutter response | Passed. No ignored taps or delays |
+| Scan navigation after an app restart and repeated navigation | Passed |
+
+**Conclusions**
+
+- The shutter movement after Retake is an emulator observation, not a confirmed bug on a physical device.
+- Based on the Samsung tests, closing speed, shutter response, and navigation need no confirmed fixes.
+
+**Not tested:** the light, tap-to-focus, a device without a back camera, the restricted permission state (Android never reports it), screen readers, reduced motion, iOS, and the sharpness of a real notebook page.
 
 ### December 31, 2026 — Camera Setup — Person 3
 
