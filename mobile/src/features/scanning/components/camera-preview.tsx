@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,7 +8,12 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import Animated, { FadeOut, Keyframe } from 'react-native-reanimated';
-import { Camera, type CameraDevice, type CameraRef } from 'react-native-vision-camera';
+import {
+  Camera,
+  type CameraDevice,
+  type CameraPhotoOutput,
+  type CameraRef,
+} from 'react-native-vision-camera';
 
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Motion, Radius, Spacing, Typography } from '@/constants/theme';
@@ -24,10 +29,18 @@ type TorchProps = {
   onTorchError?: () => void;
 };
 
-export type CameraPreviewProps = TorchProps & {
-  /** Whether the camera should run. False while the Scan screen is not in view. */
-  isActive: boolean;
+type CaptureProps = {
+  /** Lets the capture code take photos with this camera, so the app never opens a second one. */
+  photoOutput?: CameraPhotoOutput;
+  /** True only while the live picture is showing. False while starting, paused, stopped or failed. */
+  onReadyChange?: (isReady: boolean) => void;
 };
+
+export type CameraPreviewProps = TorchProps &
+  CaptureProps & {
+    /** Whether the camera should run. False while the Scan screen is not in view. */
+    isActive: boolean;
+  };
 
 /**
  * The live back camera, with tap-to-focus and its loading and error states.
@@ -35,7 +48,7 @@ export type CameraPreviewProps = TorchProps & {
  * It fills its parent, which sets the size and the rounded corners. Render it only after camera
  * permission is granted. It also stops by itself while the app is in the background.
  */
-export function CameraPreview({ isActive, ...torchProps }: CameraPreviewProps) {
+export function CameraPreview({ isActive, ...cameraProps }: CameraPreviewProps) {
   const isInBackground = useIsAppInBackground();
   const shouldRun = isActive && !isInBackground;
 
@@ -68,7 +81,7 @@ export function CameraPreview({ isActive, ...torchProps }: CameraPreviewProps) {
         // A new key starts again with a fresh camera session.
         <BackCamera
           key={attempt}
-          {...torchProps}
+          {...cameraProps}
           shouldRun={shouldRun}
           onFail={() => setHasFailed(true)}
         />
@@ -77,10 +90,11 @@ export function CameraPreview({ isActive, ...torchProps }: CameraPreviewProps) {
   );
 }
 
-type BackCameraProps = TorchProps & {
-  shouldRun: boolean;
-  onFail: () => void;
-};
+type BackCameraProps = TorchProps &
+  CaptureProps & {
+    shouldRun: boolean;
+    onFail: () => void;
+  };
 
 function BackCamera(props: BackCameraProps) {
   const camera = useBackCamera();
@@ -118,6 +132,8 @@ function LiveCamera({
   isTorchOn = false,
   onTorchAvailableChange,
   onTorchError,
+  photoOutput,
+  onReadyChange,
 }: BackCameraProps & { device: CameraDevice }) {
   const camera = useRef<CameraRef>(null);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -132,6 +148,14 @@ function LiveCamera({
     onTorchAvailableChange?.(isTorchAvailable);
     return () => onTorchAvailableChange?.(false);
   }, [isTorchAvailable, onTorchAvailableChange]);
+
+  // This component is replaced by a message when the camera fails, so the cleanup also reports it.
+  useEffect(() => {
+    onReadyChange?.(isReady);
+    return () => onReadyChange?.(false);
+  }, [isReady, onReadyChange]);
+
+  const outputs = useMemo(() => (photoOutput ? [photoOutput] : []), [photoOutput]);
 
   // Set here instead of with the `torchMode` prop, which reports a light problem through the same
   // `onError` as a broken camera. Stopping the camera turns the light off by itself.
@@ -174,6 +198,7 @@ function LiveCamera({
         ref={camera}
         style={StyleSheet.absoluteFill}
         device={device}
+        outputs={outputs}
         isActive={shouldRun}
         resizeMode="cover"
         // The default Android view ignores the rounded corners of the frame.
