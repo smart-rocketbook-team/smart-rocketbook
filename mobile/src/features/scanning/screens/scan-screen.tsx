@@ -2,7 +2,7 @@ import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCameraPermission } from 'react-native-vision-camera';
@@ -14,6 +14,7 @@ import {
   type CameraPermissionNoticeReason,
 } from '@/features/scanning/components/camera-permission-notice';
 import { CameraPreview } from '@/features/scanning/components/camera-preview';
+import { TorchButton } from '@/features/scanning/components/torch-button';
 
 const NOTICE_REASON = {
   'not-determined': 'requestable',
@@ -39,6 +40,18 @@ export function ScanScreen() {
   // The hook also re-reads the status whenever the app returns to the foreground,
   // which covers coming back from Settings.
   const { status, canRequestPermission, requestPermission } = useCameraPermission();
+
+  const [isTorchAvailable, setIsTorchAvailable] = useState(false);
+  const [isTorchOn, setIsTorchOn] = useState(false);
+
+  const handleTorchAvailableChange = useCallback((isAvailable: boolean) => {
+    setIsTorchAvailable(isAvailable);
+    if (!isAvailable) {
+      // The light goes off with the camera. It stays off until the user asks for it again.
+      setIsTorchOn(false);
+    }
+  }, []);
+  const handleTorchError = useCallback(() => setIsTorchOn(false), []);
 
   const isRequesting = useRef(false);
 
@@ -96,14 +109,23 @@ export function ScanScreen() {
           Scan pages
         </ThemedText>
         {/* Same width as the close button, to keep the title centered. */}
-        <View style={styles.headerSide} />
+        <View style={styles.headerSide}>
+          {isTorchAvailable && (
+            <TorchButton isOn={isTorchOn} onToggle={() => setIsTorchOn((isOn) => !isOn)} />
+          )}
+        </View>
       </View>
 
       {status === 'authorized' ? (
         <>
           <View style={styles.previewArea}>
             <View style={styles.previewFrame}>
-              <CameraPreview isActive={isFocused} />
+              <CameraPreview
+                isActive={isFocused}
+                isTorchOn={isTorchOn}
+                onTorchAvailableChange={handleTorchAvailableChange}
+                onTorchError={handleTorchError}
+              />
             </View>
           </View>
           {/* Reserved for the shutter and capture controls (Person 3). */}
